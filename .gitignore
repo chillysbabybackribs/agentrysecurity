@@ -1,0 +1,31 @@
+# Build artifacts
+enforcer/agent-edr
+*.o
+*.so
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+*.test
+coverage.out
+
+# SQLite
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets (should never be in repo)
+*.pem
+*.key
+*.env
+.claude/
+__pycache__/
+*.pyc
+console/ui/node_modules/
+agent-edr

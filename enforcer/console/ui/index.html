@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AGENTedr Console</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --bg:         #080c0a;
+    --bg2:        #0d1410;
+    --bg3:        #111a14;
+    --border:     #1a2e1f;
+    --border2:    #243d29;
+    --green:      #00e676;
+    --green-dim:  #00c853;
+    --green-dark: #004d1a;
+    --amber:      #ffab40;
+    --amber-dark: #4a2c00;
+    --red:        #ff1744;
+    --red-dark:   #3d0010;
+    --cyan:       #18ffff;
+    --cyan-dark:  #003d3d;
+    --text:       #c8e6c9;
+    --text-dim:   #4a7c52;
+    --text-muted: #2d4f32;
+    --font-mono:  'IBM Plex Mono', 'Courier New', monospace;
+    --font-head:  'Space Mono', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* HEADER */
+  header {
+    display: flex; align-items: center; gap: 20px;
+    padding: 0 20px; height: 48px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border2);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    font-family: var(--font-head); font-size: 15px; font-weight: 700;
+    letter-spacing: 0.14em; color: var(--green);
+    text-shadow: 0 0 14px rgba(0,230,118,0.55); white-space: nowrap;
+  }
+  .logo span { color: var(--text-dim); font-weight: 400; font-size: 13px; }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 7px;
+    padding: 3px 10px; border-radius: 12px;
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid var(--border2); color: var(--text-dim); transition: all 0.2s;
+  }
+  .status-pill.online  { border-color: var(--green-dim); color: var(--green); background: var(--green-dark); }
+  .status-pill.offline { border-color: var(--red); color: var(--red); background: var(--red-dark); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .status-pill.online .status-dot { animation: pulse 2s ease-in-out infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .header-stats { display: flex; gap: 24px; margin-left: auto; font-size: 11px; }
+  .hstat { display: flex; flex-direction: column; gap: 1px; align-items: flex-end; }
+  .hstat-label { font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+  .hstat-val { color: var(--text); font-variant-numeric: tabular-nums; }
+  .hstat-val.amber { color: var(--amber); }
+  .divider { width: 1px; background: var(--border); align-self: stretch; margin: 10px 0; }
+  .uptime-chip { font-size: 11px; color: var(--text-dim); padding: 3px 10px; border: 1px solid var(--border); border-radius: 2px; font-variant-numeric: tabular-nums; }
+
+  /* TABS */
+  nav { display: flex; background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0; padding: 0 20px; }
+  .tab {
+    padding: 10px 20px; cursor: pointer;
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--text-dim); border-bottom: 2px solid transparent;
+    transition: color 0.15s, border-color 0.15s; user-select: none;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); text-shadow: 0 0 8px rgba(0,230,118,0.35); }
+  .tab-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 16px; padding: 0 5px; border-radius: 2px;
+    font-size: 10px; font-weight: 600;
+    background: var(--amber-dark); color: var(--amber); border: 1px solid rgba(255,171,64,0.5);
+  }
+  .tab-badge.critical { background: var(--red-dark); color: var(--red); border-color: rgba(255,23,68,0.5); }
+
+  /* MAIN */
+  main { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+  .view { display: none; flex-direction: column; height: 100%; overflow: hidden; }
+  .view.active { display: flex; }
+
+  /* TOOLBAR */
+  .toolbar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 20px; background: var(--bg2);
+    border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap;
+  }
+  .flabel { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+
+  select, input[type="text"] {
+    background: var(--bg); border: 1px solid var(--border2); color: var(--text);
+    font-family: var(--font-mono); font-size: 12px; padding: 5px 10px;
+    border-radius: 2px; outline: none; transition: border-color 0.15s;
+  }
+  select:focus, input:focus { border-color: var(--green-dim); }
+  select option { background: var(--bg2); }
+
+  .btn {
+    padding: 5px 14px; background: transparent; border: 1px solid var(--border2);
+    color: var(--text-dim); font-family: var(--font-mono); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.06em;
+    cursor: pointer; border-radius: 2px; transition: all 0.15s; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--green-dim); color: var(--green); }
+  .btn.active-btn { border-color: var(--amber); color: var(--amber); background: var(--amber-dark); }
+
+  .spacer { flex: 1; min-width: 0; }
+
+  .live-pill {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-muted); padding: 3px 10px;
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .live-pill.on { color: var(--green); border-color: var(--green-dim); }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .live-pill.on .live-dot { animation: pulse 1.5s ease-in-out infinite; }
+
+  /* TABLE */
+  .table-wrap { flex: 1; overflow-y: auto; overflow-x: auto; }
+  .table-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+  .table-wrap::-webkit-scrollbar-track { background: var(--bg); }
+  .table-wrap::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  .table-wrap::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+  table { width: 100%; border-collapse: collapse; min-width: 860px; }
+  thead { position: sticky; top: 0; z-index: 10; background: var(--bg2); box-shadow: 0 1px 0 var(--border2); }
+  th { padding: 8px 14px; text-align: left; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); font-weight: 500; white-space: nowrap; }
+  td { padding: 7px 14px; border-bottom: 1px solid var(--border); font-size: 12px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+  tr:hover td { background: rgba(0,230,118,0.03); }
+  .row-flash td { animation: flash 0.7s ease-out; }
+  @keyframes flash { 0%{background:rgba(0,230,118,0.12)} 100%{background:transparent} }
+  .row-flash-red td { animation: flashRed 0.7s ease-out; }
+  @keyframes flashRed { 0%{background:rgba(255,23,68,0.12)} 100%{background:transparent} }
+
+  /* BADGES */
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 2px; font-size: 9px; font-weight: 600; letter-spacing: 0.1em; border: 1px solid; white-space: nowrap; }
+  .badge.ALLOW      { color: var(--green); border-color: rgba(0,230,118,0.4);  background: var(--green-dark); }
+  .badge.DENY       { color: var(--amber); border-color: rgba(255,171,64,0.5); background: var(--amber-dark); }
+  .badge.BLOCK_HARD { color: var(--red);   border-color: rgba(255,23,68,0.5);  background: var(--red-dark); }
+  .badge.CONFIRM    { color: var(--cyan);  border-color: rgba(24,255,255,0.4); background: var(--cyan-dark); }
+
+  .ts    { color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .sid   { color: var(--text-dim); font-size: 11px; }
+  .rid   { color: var(--cyan); font-size: 11px; }
+  .evt   { color: var(--text); }
+  .rsn   { color: var(--text-dim); font-size: 11px; font-style: italic; }
+  .seq   { color: var(--text-muted); text-align: right; font-size: 11px; }
+
+  .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 80px 20px; color: var(--text-muted); font-size: 12px; }
+  .empty-icon { font-size: 28px; opacity: 0.35; }
+
+  /* ALERT BANNER */
+  .alert-banner { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: rgba(255,23,68,0.05); border-bottom: 1px solid rgba(255,23,68,0.18); flex-shrink: 0; }
+  .alert-banner-title { font-family: var(--font-head); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--red); }
+  .alert-big { font-family: var(--font-head); font-size: 22px; line-height: 1; color: var(--red); text-shadow: 0 0 14px rgba(255,23,68,0.5); font-variant-numeric: tabular-nums; }
+  .alert-sub { font-size: 10px; color: var(--text-muted); }
+
+  /* HEALTH */
+  .health-grid { padding: 20px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; overflow-y: auto; flex: 1; align-content: start; }
+  .hcard { background: var(--bg2); border: 1px solid var(--border2); border-radius: 3px; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; transition: border-color 0.2s; position: relative; overflow: hidden; }
+  .hcard::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--green-dark); transition: background 0.2s; }
+  .hcard:hover { border-color: var(--green-dim); }
+  .hcard:hover::before { background: var(--green); }
+  .hcard.amber::before { background: var(--amber-dark); }
+  .hcard.amber:hover::before { background: var(--amber); }
+  .hcard.wide { grid-column: 1 / -1; }
+  .hcard-label { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); }
+  .hcard-value { font-family: var(--font-head); font-size: 24px; line-height: 1.1; color: var(--green); text-shadow: 0 0 10px rgba(0,230,118,0.25); font-variant-numeric: tabular-nums; }
+  .hcard-value.amber { color: var(--amber); text-shadow: 0 0 10px rgba(255,171,64,0.25); }
+  .hcard-sub { font-size: 10px; color: var(--text-dim); }
+
+  .verdict-bars { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .vbar-row { display: flex; align-items: center; gap: 12px; }
+  .vbar-label { width: 100px; flex-shrink: 0; }
+  .vbar-bg { flex: 1; height: 7px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+  .vbar-fill { height: 100%; border-radius: 2px; transition: width 0.6s cubic-bezier(.4,0,.2,1); min-width: 2px; }
+  .vbar-fill.ALLOW      { background: var(--green); }
+  .vbar-fill.DENY       { background: var(--amber); }
+  .vbar-fill.BLOCK_HARD { background: var(--red); }
+  .vbar-fill.CONFIRM    { background: var(--cyan); }
+  .vbar-count { width: 52px; text-align: right; font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+  /* STATUS BAR */
+  .statusbar { display: flex; align-items: center; padding: 0 20px; height: 26px; background: var(--bg2); border-top: 1px solid var(--border); flex-shrink: 0; font-size: 10px; color: var(--text-muted); letter-spacing: 0.05em; overflow: hidden; }
+  .sb-seg { display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 100%; border-right: 1px solid var(--border); }
+  .sb-seg:first-child { padding-left: 0; }
+  .sb-seg.online  { color: var(--green); }
+  .sb-seg.offline { color: var(--red); }
+
+  #toast { position: fixed; bottom: 36px; right: 20px; padding: 10px 16px; background: var(--red-dark); border: 1px solid rgba(255,23,68,0.6); color: var(--red); font-size: 11px; border-radius: 2px; opacity: 0; transform: translateY(6px); transition: all 0.2s; pointer-events: none; z-index: 10000; max-width: 340px; word-break: break-word; }
+  #toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="logo">AGENT<span>edr</span></div>
+    <div class="status-pill offline" id="statusPill">
+      <div class="status-dot"></div><span id="statusText">connecting</span>
+    </div>
+    <div class="header-stats">
+      <div class="hstat"><div class="hstat-label">Events</div><div class="hstat-val" id="hdrTotal">—</div></div>
+      <div class="divider"></div>
+      <div class="hstat"><div class="hstat-label">Alerts</div><div class="hstat-val amber" id="hdrAlerts">—</div></div>
+      <div class="divider"></div>
+      <div class="hstat"><div class="hstat-label">Goroutines</div><div class="hstat-val" id="hdrGo">—</div></div>
+      <div class="divider"></div>
+      <div class="hstat"><div class="hstat-label">Heap</div><div class="hstat-val" id="hdrHeap">—</div></div>
+    </div>
+    <div class="uptime-chip" id="hdrUptime">UP —</div>
+  </header>
+
+  <nav>
+    <div class="tab active" data-view="stream">⬡ Event Stream</div>
+    <div class="tab" data-view="alerts">⚠ Alerts <span class="tab-badge critical" id="alertBadge">0</span></div>
+    <div class="tab" data-view="health">◈ System Health</div>
+  </nav>
+
+  <main>
+
+    <!-- EVENT STREAM -->
+    <div class="view active" id="view-stream">
+      <div class="toolbar">
+        <span class="flabel">Verdict</span>
+        <select id="fVerdict">
+          <option value="">All</option>
+          <option value="ALLOW">ALLOW</option>
+          <option value="DENY">DENY</option>
+          <option value="BLOCK_HARD">BLOCK_HARD</option>
+          <option value="CONFIRM">CONFIRM</option>
+        </select>
+        <span class="flabel">Session</span>
+        <input type="text" id="fSession" placeholder="filter by session id…" style="width:200px" />
+        <button class="btn" id="btnApplyFilter">Apply</button>
+        <button class="btn" id="btnClearFilter">Clear</button>
+        <div class="spacer"></div>
+        <div class="live-pill on" id="livePill"><div class="live-dot"></div>LIVE</div>
+        <button class="btn" id="btnPause">Pause</button>
+        <button class="btn" id="btnRefreshStream">⟳</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th style="width:112px">Time</th>
+            <th style="width:100px">Verdict</th>
+            <th style="width:130px">Event Type</th>
+            <th style="width:170px">Session</th>
+            <th style="width:160px">Rule</th>
+            <th>Reason</th>
+            <th style="width:56px;text-align:right">Seq</th>
+          </tr></thead>
+          <tbody id="streamBody"></tbody>
+        </table>
+        <div class="empty" id="streamEmpty" style="display:none"><div class="empty-icon">◌</div><div>Waiting for events…</div></div>
+      </div>
+    </div>
+
+    <!-- ALERTS -->
+    <div class="view" id="view-alerts">
+      <div class="alert-banner">
+        <div class="alert-banner-title">⚠ Security Alerts</div>
+        <div class="alert-big" id="alertCountBig">0</div>
+        <div class="alert-sub">DENY + BLOCK_HARD events</div>
+        <div class="spacer"></div>
+        <button class="btn" id="btnRefreshAlerts">⟳ Refresh</button>
+      </div>
+      <div class="toolbar">
+        <span class="flabel">Show</span>
+        <select id="aVerdict">
+          <option value="">DENY + BLOCK_HARD</option>
+          <option value="DENY">DENY only</option>
+          <option value="BLOCK_HARD">BLOCK_HARD only</option>
+        </select>
+        <span class="flabel">Session</span>
+        <input type="text" id="aSession" placeholder="filter…" style="width:200px" />
+        <button class="btn" id="btnApplyAlertFilter">Apply</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th style="width:112px">Time</th>
+            <th style="width:110px">Verdict</th>
+            <th style="width:130px">Event Type</th>
+            <th style="width:180px">Session</th>
+            <th style="width:170px">Rule ID</th>
+            <th>Reason / Detail</th>
+          </tr></thead>
+          <tbody id="alertsBody"></tbody>
+        </table>
+        <div class="empty" id="alertsEmpty" style="display:none"><div class="empty-icon">✓</div><div>No alerts — system nominal.</div></div>
+      </div>
+    </div>
+
+    <!-- HEALTH -->
+    <div class="view" id="view-health">
+      <div class="health-grid">
+        <div class="hcard"><div class="hcard-label">Status</div><div class="hcard-value" id="hcStatus">—</div></div>
+        <div class="hcard"><div class="hcard-label">Uptime</div><div class="hcard-value" id="hcUptime" style="font-size:18px">—</div></div>
+        <div class="hcard"><div class="hcard-label">Total Events</div><div class="hcard-value" id="hcTotal">—</div></div>
+        <div class="hcard amber"><div class="hcard-label">Alerts (DENY+BH)</div><div class="hcard-value amber" id="hcAlerts">—</div></div>
+        <div class="hcard"><div class="hcard-label">Goroutines</div><div class="hcard-value" id="hcGo">—</div></div>
+        <div class="hcard"><div class="hcard-label">Heap Alloc</div><div class="hcard-value" id="hcHeap">—</div><div class="hcard-sub">MB</div></div>
+        <div class="hcard"><div class="hcard-label">WAL File</div><div class="hcard-value" style="font-size:16px" id="hcWAL">—</div><div class="hcard-sub" id="hcWALSub">WAL mode</div></div>
+        <div class="hcard"><div class="hcard-label">SSE Clients</div><div class="hcard-value" id="hcSSE">—</div><div class="hcard-sub">live connections</div></div>
+        <div class="hcard wide">
+          <div class="hcard-label">Database Path</div>
+          <div style="margin-top:6px;font-size:12px;color:var(--cyan);word-break:break-all;line-height:1.6" id="hcDBPath">—</div>
+        </div>
+        <div class="hcard wide">
+          <div class="hcard-label">Verdict Distribution</div>
+          <div class="verdict-bars" id="verdictBars">
+            <div class="vbar-row"><div class="vbar-label"><span class="badge ALLOW">ALLOW</span></div><div class="vbar-bg"><div class="vbar-fill ALLOW" style="width:0%"></div></div><div class="vbar-count" id="vbc-ALLOW">—</div></div>
+            <div class="vbar-row"><div class="vbar-label"><span class="badge DENY">DENY</span></div><div class="vbar-bg"><div class="vbar-fill DENY" style="width:0%"></div></div><div class="vbar-count" id="vbc-DENY">—</div></div>
+            <div class="vbar-row"><div class="vbar-label"><span class="badge BLOCK_HARD">BLOCK HARD</span></div><div class="vbar-bg"><div class="vbar-fill BLOCK_HARD" style="width:0%"></div></div><div class="vbar-count" id="vbc-BLOCK_HARD">—</div></div>
+            <div class="vbar-row"><div class="vbar-label"><span class="badge CONFIRM">CONFIRM</span></div><div class="vbar-bg"><div class="vbar-fill CONFIRM" style="width:0%"></div></div><div class="vbar-count" id="vbc-CONFIRM">—</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <div class="statusbar">
+    <div class="sb-seg offline" id="sbConn">⬤ CONNECTING</div>
+    <div class="sb-seg" id="sbRows">0 rows</div>
+    <div class="sb-seg" id="sbUpdate">—</div>
+    <div class="sb-seg">AGENTedr v0.1 · Phase 0</div>
+  </div>
+
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const BASE = window.location.origin;
+const HEALTH_INTERVAL = 5000;
+const MAX_ROWS = 500;
+
+let streamRows = [], alertRows = [];
+let livePaused = false, sse = null;
+let activeView = 'stream';
+let sVerd = '', sSess = '', aVerd = '', aSess = '';
+
+const $ = id => document.getElementById(id);
+
+function fmtTime(ns) {
+  const d = new Date(ns / 1e6), p = n => String(n).padStart(2,'0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3,'0')}`;
+}
+function fmtUptime(s) {
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), ss=Math.floor(s%60);
+  if(h) return `${h}h ${m}m`; if(m) return `${m}m ${ss}s`; return `${ss}s`;
+}
+function fmtBytes(b) {
+  if(!b) return '0 B'; if(b<1024) return b+' B';
+  if(b<1048576) return (b/1024).toFixed(1)+' KB'; return (b/1048576).toFixed(2)+' MB';
+}
+function shortID(id) { if(!id) return '—'; return id.length<=16 ? id : id.slice(0,8)+'…'; }
+function badge(v) { return `<span class="badge ${v}">${v.replace('_',' ')}</span>`; }
+
+function toast(msg, ms=4000) {
+  const t=$('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), ms);
+}
+
+async function get(path) {
+  const r = await fetch(BASE+path);
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+/* ── ROWS ── */
+function sRow(r, flash) {
+  const cls = flash ? (r.verdict==='ALLOW' ? 'row-flash' : 'row-flash-red') : '';
+  return `<tr class="${cls}">
+    <td class="ts">${fmtTime(r.timestamp_ns)}</td>
+    <td>${badge(r.verdict)}</td>
+    <td class="evt">${r.event_type||'—'}</td>
+    <td class="sid" title="${r.session_id}">${shortID(r.session_id)}</td>
+    <td class="rid">${r.rule_id||'—'}</td>
+    <td class="rsn" title="${r.reason||''}">${r.reason||'—'}</td>
+    <td class="seq">${r.id||''}</td>
+  </tr>`;
+}
+
+function aRow(r) {
+  return `<tr>
+    <td class="ts">${fmtTime(r.timestamp_ns)}</td>
+    <td>${badge(r.verdict)}</td>
+    <td class="evt">${r.event_type||'—'}</td>
+    <td class="sid" title="${r.session_id}">${shortID(r.session_id)}</td>
+    <td class="rid">${r.rule_id||'—'}</td>
+    <td style="color:var(--amber);font-size:11px" title="${r.reason||''}">${r.reason||'—'}</td>
+  </tr>`;
+}
+
+/* ── RENDER ── */
+function renderStream() {
+  let rows = streamRows;
+  if(sVerd) rows = rows.filter(r=>r.verdict===sVerd);
+  if(sSess) rows = rows.filter(r=>r.session_id?.includes(sSess));
+  const tbody=$('streamBody'), empty=$('streamEmpty');
+  if(!rows.length) { tbody.innerHTML=''; empty.style.display='flex'; }
+  else { empty.style.display='none'; tbody.innerHTML=rows.map((r,i)=>sRow(r,i===0&&r._flash)).join(''); }
+  if(activeView==='stream') $('sbRows').textContent=rows.length+' rows';
+}
+
+function renderAlerts() {
+  let rows = alertRows;
+  if(aVerd) rows = rows.filter(r=>r.verdict===aVerd);
+  if(aSess) rows = rows.filter(r=>r.session_id?.includes(aSess));
+  const tbody=$('alertsBody'), empty=$('alertsEmpty');
+  if(!rows.length) { tbody.innerHTML=''; empty.style.display='flex'; }
+  else { empty.style.display='none'; tbody.innerHTML=rows.map(r=>aRow(r)).join(''); }
+  const cnt=alertRows.length;
+  $('alertCountBig').textContent=cnt;
+  $('alertBadge').textContent=cnt;
+  $('hdrAlerts').textContent=cnt;
+  if(activeView==='alerts') $('sbRows').textContent=rows.length+' alerts';
+}
+
+function renderHealth(d) {
+  const set=(id,v)=>{const e=$(id);if(e)e.textContent=v;};
+  set('hcStatus',  d.status==='ok'?'● NOMINAL':'● DEGRADED');
+  set('hcUptime',  fmtUptime(d.uptime_seconds));
+  set('hcTotal',   Number(d.total_events).toLocaleString());
+  set('hcAlerts',  Number(d.alert_count).toLocaleString());
+  set('hcGo',      d.goroutines);
+  set('hcHeap',    Number(d.heap_alloc_mb).toFixed(2));
+  set('hcWAL',     fmtBytes(d.wal_bytes));
+  set('hcSSE',     d.sse_clients);
+  set('hcDBPath',  d.db_path||'—');
+  set('hdrTotal',  Number(d.total_events).toLocaleString());
+  set('hdrGo',     d.goroutines);
+  set('hdrHeap',   Number(d.heap_alloc_mb).toFixed(1)+' MB');
+  set('hdrUptime', 'UP '+fmtUptime(d.uptime_seconds));
+
+  const walSub=$('hcWALSub');
+  if(walSub&&d.wal_bytes>50*1024*1024){walSub.textContent='⚠ WAL growing large';walSub.style.color='var(--amber)';}
+
+  // verdict bars
+  const vc=d.verdict_counts||{};
+  const total=Math.max(Object.values(vc).reduce((a,b)=>a+Number(b),0),1);
+  ['ALLOW','DENY','BLOCK_HARD','CONFIRM'].forEach(v=>{
+    const cnt=Number(vc[v]||0);
+    const pct=(cnt/total*100).toFixed(1);
+    const fill=document.querySelector('.vbar-fill.'+v);
+    if(fill) fill.style.width=pct+'%';
+    const countEl=$('vbc-'+v);
+    if(countEl) countEl.textContent=cnt.toLocaleString();
+  });
+
+  $('sbUpdate').textContent='updated '+new Date().toLocaleTimeString();
+}
+
+/* ── LOAD ── */
+async function loadStream() {
+  try {
+    let url='/api/events?limit=200';
+    if(sVerd) url+='&verdict='+encodeURIComponent(sVerd);
+    if(sSess) url+='&session_id='+encodeURIComponent(sSess);
+    const data=await get(url); streamRows=data.events||[]; renderStream();
+  } catch(e){toast('Stream: '+e.message);}
+}
+async function loadAlerts() {
+  try { const data=await get('/api/alerts?limit=200'); alertRows=data.alerts||[]; renderAlerts(); }
+  catch(e){toast('Alerts: '+e.message);}
+}
+async function loadHealth() {
+  try { const d=await get('/api/health'); renderHealth(d); setOnline(true); }
+  catch(){ setOnline(false); }
+}
+
+/* ── STATUS ── */
+function setOnline(ok) {
+  const pill=$('statusPill'), txt=$('statusText'), conn=$('sbConn');
+  if(ok){
+    pill.className='status-pill online'; txt.textContent='enforcer connected';
+    conn.className='sb-seg online'; conn.textContent='⬤ CONNECTED';
+  } else {
+    pill.className='status-pill offline'; txt.textContent='unreachable';
+    conn.className='sb-seg offline'; conn.textContent='⬤ OFFLINE';
+  }
+}
+
+/* ── SSE ── */
+function connectSSE() {
+  if(sse) sse.close();
+  sse=new EventSource(BASE+'/api/events/stream');
+  sse.onopen=()=>setOnline(true);
+  sse.onmessage=e=>{
+    try {
+      const row=JSON.parse(e.data);
+      if(!livePaused){
+        row._flash=true; streamRows.unshift(row);
+        if(streamRows.length>MAX_ROWS) streamRows.pop();
+        if(activeView==='stream') renderStream();
+      }
+      if(row.verdict==='DENY'||row.verdict==='BLOCK_HARD'){
+        alertRows.unshift(row);
+        if(alertRows.length>MAX_ROWS) alertRows.pop();
+        renderAlerts();
+      }
+    } catch(_){}
+  };
+  sse.onerror=()=>{ setOnline(false); $('livePill').className='live-pill'; setTimeout(connectSSE,3000); };
+}
+
+/* ── TABS ── */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    const v=tab.dataset.view; if(v===activeView) return;
+    activeView=v;
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(el=>el.classList.remove('active'));
+    tab.classList.add('active'); $('view-'+v).classList.add('active');
+    if(v==='health') loadHealth();
+    if(v==='alerts') {renderAlerts();}
+    if(v==='stream') {renderStream();}
+  });
+});
+
+/* ── CONTROLS ── */
+$('btnApplyFilter').addEventListener('click',()=>{ sVerd=$('fVerdict').value; sSess=$('fSession').value.trim(); loadStream(); });
+$('btnClearFilter').addEventListener('click',()=>{ $('fVerdict').value=''; $('fSession').value=''; sVerd='';sSess=''; loadStream(); });
+$('btnRefreshStream').addEventListener('click', loadStream);
+$('btnPause').addEventListener('click',function(){
+  livePaused=!livePaused;
+  this.textContent=livePaused?'▶ Resume':'Pause';
+  this.classList.toggle('active-btn',livePaused);
+  $('livePill').className=livePaused?'live-pill':'live-pill on';
+});
+$('btnApplyAlertFilter').addEventListener('click',()=>{ aVerd=$('aVerdict').value; aSess=$('aSession').value.trim(); renderAlerts(); });
+$('btnRefreshAlerts').addEventListener('click', loadAlerts);
+
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if(e.key==='r'||e.key==='R'){ if(activeView==='stream')loadStream(); else if(activeView==='alerts')loadAlerts(); else loadHealth(); }
+  if((e.key==='p'||e.key==='P')&&activeView==='stream') $('btnPause').click();
+});
+
+/* ── INIT ── */
+async function init() {
+  setOnline(false);
+  await Promise.allSettled([loadStream(), loadHealth(), loadAlerts()]);
+  connectSSE();
+  setInterval(loadHealth, HEALTH_INTERVAL);
+}
+init();
+</script>
+</body>
+</html>

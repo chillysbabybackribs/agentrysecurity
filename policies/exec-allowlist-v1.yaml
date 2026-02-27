@@ -1,0 +1,60 @@
+policy:
+  id:              exec-allowlist-v1
+  version:         1.0.0
+  description:     Only allow specific executables with restricted arg patterns.
+  default_verdict: DENY
+  applies_to:
+    agent_id:      "*"
+  rules:
+    - id:          allow-session-start
+      description: Allow session_start events so capability ceilings can be established
+      event_types: [session_start]
+      conditions:
+        all:
+          - { field: "event_type", op: eq, value: "session_start" }
+      verdict: ALLOW
+
+    - id:          allow-python3
+      description: Allow python3 with no shell escape args
+      event_types: [exec]
+      conditions:
+        all:
+          - { field: "action.exe", op: eq, value: "/usr/bin/python3" }
+          - { field: "action.argv", op: not_in, value: ["-c", "--exec"] }
+      verdict: ALLOW
+
+    - id:          allow-git-readonly
+      description: Allow git fetch/status/log only
+      event_types: [exec]
+      conditions:
+        all:
+          - { field: "action.exe", op: eq, value: "/usr/bin/git" }
+          - { field: "action.argv[1]", op: in,
+              value: ["fetch", "status", "log", "diff", "show"] }
+      verdict: ALLOW
+
+    - id:          allow-file-write-in-workspace
+      description: Allow file writes only inside workspace boundaries
+      event_types: [file_write]
+      conditions:
+        all:
+          - { field: "action.in_workspace", op: is_true }
+      verdict: ALLOW
+
+    - id:          deny-file-write-outside-workspace
+      description: Deny file writes outside workspace boundaries
+      event_types: [file_write]
+      conditions:
+        all:
+          - { field: "action.in_workspace", op: is_false }
+      verdict: DENY
+
+    - id:          deny-shell
+      description: Hard-block any shell interpreter
+      event_types: [exec]
+      conditions:
+        any:
+          - { field: "action.exe", op: in,
+              value: ["/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/dash"] }
+          - { field: "action.exe", op: ends_with, value: "/sh" }
+      verdict: BLOCK_HARD
