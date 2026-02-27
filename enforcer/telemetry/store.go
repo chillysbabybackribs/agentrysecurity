@@ -43,9 +43,18 @@ type TurnRow struct {
 	Stream            bool
 	StartedAtNS       int64
 	// Response fields (nil before api_response_meta)
-	InputTokens  *int
-	OutputTokens *int
-	StopReason   *string
+	InputTokens       *int
+	OutputTokens      *int
+	CacheReadTokens   *int
+	CacheWriteTokens  *int
+	StopReason        *string
+	APIDurationMs     *int
+	FirstChunkMs      *int
+	ChunksReceived    *int
+	ToolCallCount     int
+	ThinkingBlocks    int
+	FinalResponseText *string
+	EndedAtNS         *int64
 }
 
 // TurnUpdate contains fields set by api_response_meta and turn_complete.
@@ -183,6 +192,10 @@ func NewMetricsStore(path string) (*MetricsStore, error) {
 	if _, err := db.Exec(`PRAGMA synchronous=NORMAL;`); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("set synchronous=NORMAL: %w", err)
+	}
+	if _, err := db.Exec(`PRAGMA wal_autocheckpoint=1000;`); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	if _, err := db.Exec(schema); err != nil {
 		_ = db.Close()
@@ -336,20 +349,30 @@ func (s *MetricsStore) UpdateTurn(turnID string, u TurnUpdate) error {
 	args[len(sets)] = turnID
 
 	query := "UPDATE llm_turns SET " + strings.Join(parts, ", ") + " WHERE turn_id = ?"
-	if _, err := s.db.Exec(query, args...); err != nil {
+	res, err := s.db.Exec(query, args...)
+	if err != nil {
 		return fmt.Errorf("update turn %s: %w", turnID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("turn %s not found", turnID)
 	}
 	return nil
 }
 
-// GetTurn retrieves a turn row by turn_id, including nullable response fields.
+// GetTurn retrieves a turn row by turn_id, including all response fields.
 func (s *MetricsStore) GetTurn(turnID string) (TurnRow, error) {
 	row := s.db.QueryRow(
 		`SELECT session_id, turn_id, turn_number, model, provider,
 		        system_prompt_hash, message_count, tools_declared, tool_choice,
 		        temperature, max_tokens, thinking_budget, stream,
-		        input_tokens, output_tokens, stop_reason,
-		        started_at_ns
+		        input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+		        stop_reason, api_duration_ms, first_chunk_ms, chunks_received,
+		        tool_call_count, thinking_blocks, final_response_text,
+		        started_at_ns, ended_at_ns
 		 FROM llm_turns WHERE turn_id = ?`,
 		turnID,
 	)
@@ -359,8 +382,10 @@ func (s *MetricsStore) GetTurn(turnID string) (TurnRow, error) {
 		&r.SessionID, &r.TurnID, &r.TurnNumber, &r.Model, &r.Provider,
 		&r.SystemPromptHash, &r.MessageCount, &r.ToolsDeclaredJSON, &r.ToolChoice,
 		&r.Temperature, &r.MaxTokens, &r.ThinkingBudget, &stream,
-		&r.InputTokens, &r.OutputTokens, &r.StopReason,
-		&r.StartedAtNS,
+		&r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens,
+		&r.StopReason, &r.APIDurationMs, &r.FirstChunkMs, &r.ChunksReceived,
+		&r.ToolCallCount, &r.ThinkingBlocks, &r.FinalResponseText,
+		&r.StartedAtNS, &r.EndedAtNS,
 	); err != nil {
 		return TurnRow{}, fmt.Errorf("get turn %s: %w", turnID, err)
 	}

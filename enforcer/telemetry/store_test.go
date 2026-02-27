@@ -1,9 +1,12 @@
 package telemetry_test
 
 import (
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	_ "github.com/mattn/go-sqlite3"
 
 	"agentedr/enforcer/telemetry"
 )
@@ -186,5 +189,133 @@ func TestMetricsStore_InsertToolCall(t *testing.T) {
 	}
 	if calls[0].ToolInputJSON != `{"command":"ls -la"}` {
 		t.Fatalf("expected ToolInputJSON={\"command\":\"ls -la\"}, got %s", calls[0].ToolInputJSON)
+	}
+}
+
+func TestMetricsStore_ListSessions(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "metrics.db")
+	store, err := telemetry.NewMetricsStore(dbPath)
+	if err != nil {
+		t.Fatalf("open metrics store: %v", err)
+	}
+	defer store.Close()
+
+	// Insert two sessions with different started_at_ns (older first).
+	older := telemetry.SessionRow{
+		SessionID:   "sess-list-001",
+		AgentID:     "agent-a",
+		Model:       "claude-opus-4-6",
+		Provider:    "anthropic",
+		SDKVersion:  "1.0.0",
+		StartedAtNS: 1000000000,
+	}
+	newer := telemetry.SessionRow{
+		SessionID:   "sess-list-002",
+		AgentID:     "agent-b",
+		Model:       "claude-opus-4-6",
+		Provider:    "anthropic",
+		SDKVersion:  "1.0.0",
+		StartedAtNS: 2000000000,
+	}
+	if err := store.InsertSession(older); err != nil {
+		t.Fatalf("insert older session: %v", err)
+	}
+	if err := store.InsertSession(newer); err != nil {
+		t.Fatalf("insert newer session: %v", err)
+	}
+
+	sessions, err := store.ListSessions(10)
+	if err != nil {
+		t.Fatalf("list sessions: %v", err)
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("expected 2 sessions, got %d", len(sessions))
+	}
+	// Verify DESC order: newest first.
+	if sessions[0].SessionID != "sess-list-002" {
+		t.Fatalf("expected newest session first, got %s", sessions[0].SessionID)
+	}
+	if sessions[1].SessionID != "sess-list-001" {
+		t.Fatalf("expected older session second, got %s", sessions[1].SessionID)
+	}
+	if sessions[0].StartedAtNS <= sessions[1].StartedAtNS {
+		t.Fatalf("expected descending started_at_ns, got %d <= %d",
+			sessions[0].StartedAtNS, sessions[1].StartedAtNS)
+	}
+}
+
+func TestMetricsStore_InsertHealth(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "metrics.db")
+	store, err := telemetry.NewMetricsStore(dbPath)
+	if err != nil {
+		t.Fatalf("open metrics store: %v", err)
+	}
+	defer store.Close()
+
+	sessRow := telemetry.SessionRow{
+		SessionID:   "sess-health-001",
+		AgentID:     "agent-test",
+		Model:       "claude-opus-4-6",
+		Provider:    "anthropic",
+		SDKVersion:  "1.0.0",
+		StartedAtNS: 1000000000,
+	}
+	if err := store.InsertSession(sessRow); err != nil {
+		t.Fatalf("insert session: %v", err)
+	}
+
+	detail := "latency spike"
+	valueMs := 250
+	hr := telemetry.HealthRow{
+		SessionID: "sess-health-001",
+		TsNS:      1000000001,
+		Event:     "api_slow",
+		Detail:    &detail,
+		ValueMs:   &valueMs,
+	}
+	if err := store.InsertHealth(hr); err != nil {
+		t.Fatalf("insert health: %v", err)
+	}
+
+	// Close the store before opening a second connection to the same file.
+	store.Close()
+
+	// Open a raw connection to verify the row landed.
+	rawDB, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		t.Fatalf("open raw db: %v", err)
+	}
+	defer rawDB.Close()
+
+	var count int
+	if err := rawDB.QueryRow(
+		`SELECT COUNT(*) FROM llm_health WHERE session_id = ?`,
+		"sess-health-001",
+	).Scan(&count); err != nil {
+		t.Fatalf("count health rows: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected 1 health row, got %d", count)
+	}
+}
+
+func TestMetricsStore_UpdateTurn_NotFound(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "metrics.db")
+	store, err := telemetry.NewMetricsStore(dbPath)
+	if err != nil {
+		t.Fatalf("open metrics store: %v", err)
+	}
+	defer store.Close()
+
+	inputTokens := 42
+	update := telemetry.TurnUpdate{
+		InputTokens: &inputTokens,
+	}
+	err = store.UpdateTurn("nonexistent-turn-id", update)
+	if err == nil {
+		t.Fatal("expected error for UpdateTurn on nonexistent turn_id, got nil")
+	}
+	if !strings.Contains(err.Error(), "nonexistent-turn-id") {
+		t.Fatalf("expected error to mention turn ID, got: %v", err)
 	}
 }
