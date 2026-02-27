@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"flag"
@@ -184,6 +185,16 @@ func main() {
 			log.Fatalf("open console db: %v", err)
 		}
 		defer consoleDB.Close()
+
+		// Open a read-only connection to metrics.db for the console
+		var metricsDBConn *sql.DB
+		if mc, err := consoleapi.NewSQLiteDB(*metricsDB); err != nil {
+			log.Printf("open metrics db for console: %v (sessions endpoint disabled)", err)
+		} else {
+			metricsDBConn = mc
+			defer metricsDBConn.Close()
+		}
+
 		meta := consoleapi.EnforcerMeta{
 			StartedAt:    time.Now(),
 			SocketPath:   *socketPath,
@@ -191,7 +202,7 @@ func main() {
 			PolicyHash:   engine.Hash(),
 			ObserverMode: cfg.ObserverMode,
 		}
-		consoleServer := consoleapi.NewServer(consoleDB, consoleBus, meta, log.Default())
+		consoleServer := consoleapi.NewServer(consoleDB, metricsDBConn, consoleBus, meta, log.Default())
 		consoleServer.SetStatic(console.StaticFiles)
 		go func() {
 			if err := consoleServer.Serve(ctx, *consoleAddr); err != nil {
