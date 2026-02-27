@@ -185,6 +185,7 @@ func NewMetricsStore(path string) (*MetricsStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open metrics db: %w", err)
 	}
+	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(`PRAGMA journal_mode=WAL;`); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("set WAL mode: %w", err)

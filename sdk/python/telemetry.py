@@ -14,6 +14,7 @@ import hashlib
 import json
 import socket
 import sys
+import time
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -26,6 +27,11 @@ from typing import Any, Optional
 def _now() -> str:
     """Return current UTC time as an ISO8601 string with 'Z' suffix."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def _now_ns() -> int:
+    """Return current time as integer nanoseconds since the Unix epoch (Python 3.7+)."""
+    return time.time_ns()
 
 
 def _hash_str(s: str) -> str:
@@ -113,6 +119,7 @@ def build_session_start(
     return {
         "type": "session_start",
         "ts": _now(),
+        "started_at_ns": _now_ns(),
         "session_id": session_id,
         "agent_id": agent_id,
         "model": model,
@@ -139,6 +146,7 @@ def build_turn_start(
     evt: dict = {
         "type": "turn_start",
         "ts": _now(),
+        "started_at_ns": _now_ns(),
         "session_id": session_id,
         "turn_id": turn_id,
         "turn_number": turn_number,
@@ -214,6 +222,7 @@ def build_tool_call(
     return {
         "type": "tool_call",
         "ts": _now(),
+        "ts_ns": _now_ns(),
         "session_id": session_id,
         "turn_id": turn_id,
         "turn_number": turn_number,
@@ -230,19 +239,20 @@ def build_turn_complete(
     turn_id: str,
     turn_number: int,
     duration_ms: int,
-    total_tool_calls: int,
-    total_thinking_blocks: int,
+    tool_call_count: int,
+    thinking_blocks: int,
     final_response_text: Optional[str],
 ) -> dict:
     return {
         "type": "turn_complete",
         "ts": _now(),
+        "ended_at_ns": _now_ns(),
         "session_id": session_id,
         "turn_id": turn_id,
         "turn_number": turn_number,
         "duration_ms": duration_ms,
-        "total_tool_calls": total_tool_calls,
-        "total_thinking_blocks": total_thinking_blocks,
+        "tool_call_count": tool_call_count,
+        "thinking_blocks": thinking_blocks,
         "final_response_text": final_response_text,
     }
 
@@ -258,6 +268,7 @@ def build_session_end(
     return {
         "type": "session_end",
         "ts": _now(),
+        "ended_at_ns": _now_ns(),
         "session_id": session_id,
         "total_turns": total_turns,
         "total_tool_calls": total_tool_calls,

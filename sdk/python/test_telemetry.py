@@ -112,6 +112,8 @@ def test_build_session_start():
     assert evt["session_id"] == "sess-abc"
     assert evt["provider"] == "anthropic"
     assert "ts" in evt
+    assert isinstance(evt["started_at_ns"], int)
+    assert evt["started_at_ns"] > 0
 
 
 def test_build_turn_start():
@@ -135,6 +137,8 @@ def test_build_turn_start():
     assert evt["message_count"] == 1
     assert evt["stream"] is True
     assert "ts" in evt
+    assert isinstance(evt["started_at_ns"], int)
+    assert evt["started_at_ns"] > 0
 
 
 def test_build_turn_start_no_system_prompt():
@@ -192,6 +196,8 @@ def test_build_tool_call():
     assert evt["tool_input"] == {"command": "ls"}
     assert evt["tool_input_hash"].startswith("sha256:")
     assert "ts" in evt
+    assert isinstance(evt["ts_ns"], int)
+    assert evt["ts_ns"] > 0
 
 
 def test_build_turn_complete():
@@ -200,14 +206,17 @@ def test_build_turn_complete():
         turn_id="turn-1",
         turn_number=1,
         duration_ms=2500,
-        total_tool_calls=3,
-        total_thinking_blocks=1,
+        tool_call_count=3,
+        thinking_blocks=1,
         final_response_text="Done.",
     )
     assert evt["type"] == "turn_complete"
     assert evt["duration_ms"] == 2500
-    assert evt["total_tool_calls"] == 3
+    assert evt["tool_call_count"] == 3
+    assert evt["thinking_blocks"] == 1
     assert "ts" in evt
+    assert isinstance(evt["ended_at_ns"], int)
+    assert evt["ended_at_ns"] > 0
 
 
 def test_build_session_end():
@@ -223,6 +232,8 @@ def test_build_session_end():
     assert evt["total_turns"] == 5
     assert evt["total_input_tokens"] == 10000
     assert "ts" in evt
+    assert isinstance(evt["ended_at_ns"], int)
+    assert evt["ended_at_ns"] > 0
 
 
 def test_build_health():

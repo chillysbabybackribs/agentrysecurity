@@ -243,7 +243,7 @@ class HttpxInterceptor:
     """
 
     def __init__(self, sock: Optional[TelemetrySocket] = None) -> None:
-        self._sock = sock or TelemetrySocket("/tmp/agentedr-telemetry.sock")
+        self._sock = sock or TelemetrySocket("/tmp/agent-edr-telem.sock")
         self._session_id = str(uuid.uuid4())
         self._agent_id = "unknown"
         self._turn_number = 0
@@ -480,8 +480,8 @@ class HttpxInterceptor:
                     turn_id=turn_id,
                     turn_number=turn_number,
                     duration_ms=api_duration_ms,
-                    total_tool_calls=len(tool_calls_collected),
-                    total_thinking_blocks=1 if thinking_text else 0,
+                    tool_call_count=len(tool_calls_collected),
+                    thinking_blocks=1 if thinking_text else 0,
                     final_response_text=final_text,
                 )
             )
@@ -622,8 +622,8 @@ class HttpxInterceptor:
                 turn_id=turn_id,
                 turn_number=turn_number,
                 duration_ms=api_duration_ms,
-                total_tool_calls=len(tool_calls_collected),
-                total_thinking_blocks=1 if thinking_text else 0,
+                tool_call_count=len(tool_calls_collected),
+                thinking_blocks=1 if thinking_text else 0,
                 final_response_text=final_text,
             )
         )
