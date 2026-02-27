@@ -449,6 +449,30 @@ func (s *MetricsStore) InsertHealth(r HealthRow) error {
 	return nil
 }
 
+// UpdateSessionEnd writes aggregate end-of-session counters into llm_sessions.
+func (s *MetricsStore) UpdateSessionEnd(sessionID string, endedAtNS int64, totalTurns, totalToolCalls, totalInputTokens, totalOutputTokens, durationMs int) error {
+	res, err := s.db.Exec(
+		`UPDATE llm_sessions
+		 SET ended_at_ns=?, total_turns=?, total_tool_calls=?,
+		     total_input_tokens=?, total_output_tokens=?, duration_ms=?
+		 WHERE session_id=?`,
+		endedAtNS, totalTurns, totalToolCalls,
+		totalInputTokens, totalOutputTokens, durationMs,
+		sessionID,
+	)
+	if err != nil {
+		return fmt.Errorf("update session end %s: %w", sessionID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("session %s not found", sessionID)
+	}
+	return nil
+}
+
 // ListSessions returns sessions ordered by started_at_ns DESC, up to limit rows.
 func (s *MetricsStore) ListSessions(limit int) ([]SessionRow, error) {
 	if limit <= 0 {
